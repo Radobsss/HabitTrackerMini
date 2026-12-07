@@ -25,26 +25,90 @@ public class HabitService : IHabitService
             .OrderByDescending(habit => habit.IsActive)
             .ThenBy(habit => habit.Name)
             .ThenBy(habit => habit.Id)
-            .Select(habit => new HabitListDto(habit.Id, habit.Name, habit.Category, habit.WeeklyGoal, habit.IsActive))
+            .Select(habit => new HabitListDto(habit.Id, habit.Name, habit.Category.Name, habit.WeeklyGoal, habit.IsActive))
             .ToListAsync(cancellationToken);
     }
 
-    public async Task CreateAsync(string name, string category, int weeklyGoal, string? description,
-        CancellationToken cancellationToken)
+    public async Task CreateAsync(HabitCreateDto dto, CancellationToken cancellationToken)
     {
-        context.Habits.Add(new Habit
+        var categoryName = dto.Category.Trim();
+        var existingCategory = await context.HabitCategories
+            .SingleOrDefaultAsync(item => item.Name == categoryName, cancellationToken);
+        var habitCategory = existingCategory ?? new HabitCategory { Name = categoryName };
+        var habit = new Habit
         {
-            Name = name.Trim(),
-            Category = category.Trim(),
-            WeeklyGoal = weeklyGoal,
-            Description = description?.Trim() ?? string.Empty
-        });
+            Name = dto.Name.Trim(),
+            Category = habitCategory,
+            WeeklyGoal = dto.WeeklyGoal,
+            Description = dto.Description?.Trim() ?? string.Empty
+        };
+        context.Habits.Add(habit);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (existingCategory is null &&
+            exception.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            // Another request may have saved this category since the lookup.
+            context.Entry(habit).State = EntityState.Detached;
+            context.Entry(habitCategory).State = EntityState.Detached;
+            habit.Category = await context.HabitCategories
+                .SingleAsync(item => item.Name == categoryName, cancellationToken);
+            context.Habits.Add(habit);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    public Task<bool> ExistsAsync(string name, string category, int? exceptId, CancellationToken cancellationToken)
+    {
+        name = name.Trim();
+        category = category.Trim();
+        return context.Habits.AnyAsync(h => h.Id != exceptId && h.Name == name && h.Category.Name == category, cancellationToken);
+    }
+
+    public Task<HabitEditDto?> GetByIdAsync(int id, CancellationToken cancellationToken)
+    {
+        return context.Habits.AsNoTracking().Where(h => h.Id == id)
+            .Select(h => new HabitEditDto
+            {
+                Name = h.Name,
+                Category = h.Category.Name,
+                WeeklyGoal = h.WeeklyGoal,
+                Description = h.Description,
+                IsActive = h.IsActive
+            }).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> UpdateAsync(int id, HabitEditDto dto, CancellationToken cancellationToken)
+    {
+        var habit = await context.Habits.FindAsync(new object[] { id }, cancellationToken);
+        if (habit is null) return false;
+
+        var categoryName = dto.Category.Trim();
+        var category = await context.HabitCategories.SingleOrDefaultAsync(c => c.Name == categoryName, cancellationToken);
+        habit.Category = category ?? new HabitCategory { Name = categoryName };
+        habit.Name = dto.Name.Trim();
+        habit.Description = dto.Description?.Trim() ?? string.Empty;
+        habit.WeeklyGoal = dto.WeeklyGoal;
+        habit.IsActive = dto.IsActive;
         await context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken)
+    {
+        var habit = await context.Habits.FindAsync(new object[] { id }, cancellationToken);
+        if (habit is null) return false;
+        context.Habits.Remove(habit);
+        await context.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public async Task<HabitDetails?> GetDetailsAsync(int id, CancellationToken cancellationToken)
     {
         var habit = await context.Habits.AsNoTracking()
+            .Include(item => item.Category)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (habit is null)
         {

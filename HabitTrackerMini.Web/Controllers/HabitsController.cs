@@ -1,4 +1,6 @@
-﻿
+using AutoMapper;
+using HabitTrackerMini.Services.DTOs.Habits;
+
 using HabitTrackerMini.Services.Contracts;
 using HabitTrackerMini.Services.Models;
 using HabitTrackerMini.Web.Models;
@@ -11,9 +13,12 @@ namespace HabitTrackerMini.Web.Controllers
     {
         private readonly IHabitService habitService;
 
-        public HabitsController(IHabitService habitService)
+        private readonly IMapper mapper;
+
+        public HabitsController(IHabitService habitService, IMapper mapper)
         {
             this.habitService = habitService;
+            this.mapper = mapper;
         }
 
         public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -37,9 +42,44 @@ namespace HabitTrackerMini.Web.Controllers
                 return View(input);
             }
 
-            await habitService.CreateAsync(input.Name, input.Category, input.WeeklyGoal,
-                input.Description, cancellationToken);
+            if (await habitService.ExistsAsync(input.Name, input.Category, null, cancellationToken))
+            {
+                ModelState.AddModelError(string.Empty, "Вече има навик с това име в тази категория.");
+                return View(input);
+            }
+            await habitService.CreateAsync(mapper.Map<HabitCreateDto>(input), cancellationToken);
 
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
+        {
+            var dto = await habitService.GetByIdAsync(id, cancellationToken);
+            if (dto is null) return NotFound();
+            return View(mapper.Map<EditHabitInput>(dto));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(int id, EditHabitInput input, CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid) return View(input);
+            if (await habitService.ExistsAsync(input.Name, input.Category, id, cancellationToken))
+            {
+                ModelState.AddModelError(string.Empty, "Вече има навик с това име в тази категория.");
+                return View(input);
+            }
+            if (!await habitService.UpdateAsync(id, mapper.Map<HabitEditDto>(input), cancellationToken))
+                return NotFound();
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+        {
+            if (!await habitService.DeleteAsync(id, cancellationToken)) return NotFound();
             return RedirectToAction(nameof(Index));
         }
 

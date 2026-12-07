@@ -5,7 +5,7 @@
 
 <a asp-action="Index" class="d-inline-block mb-3">Към моите навици</a>
 <h1>@Model.Habit.Name</h1>
-<p class="text-muted">@Model.Habit.Category · @(Model.Habit.IsActive ? "Активен" : "Неактивен")</p>
+<p class="text-muted">@Model.Habit.Category.Name · @(Model.Habit.IsActive ? "Активен" : "Неактивен")</p>
 
 @if (!string.IsNullOrWhiteSpace(Model.Habit.Description))
 {

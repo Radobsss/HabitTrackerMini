@@ -7,8 +7,11 @@ public interface IHabitService
 {
     Task<IReadOnlyList<HabitListDto>> GetAllAsync(CancellationToken cancellationToken);
 
-    Task CreateAsync(string name, string category, int weeklyGoal, string? description,
-        CancellationToken cancellationToken);
+    Task CreateAsync(HabitCreateDto dto, CancellationToken cancellationToken);
+    Task<bool> ExistsAsync(string name, string category, int? exceptId, CancellationToken cancellationToken);
+    Task<HabitEditDto?> GetByIdAsync(int id, CancellationToken cancellationToken);
+    Task<bool> UpdateAsync(int id, HabitEditDto dto, CancellationToken cancellationToken);
+    Task<bool> DeleteAsync(int id, CancellationToken cancellationToken);
 
     Task<HabitDetails?> GetDetailsAsync(int id, CancellationToken cancellationToken);
 

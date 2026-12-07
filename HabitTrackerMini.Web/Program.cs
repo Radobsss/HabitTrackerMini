@@ -13,6 +13,7 @@ namespace HabitTrackerMini.Web
 
             // Add services to the container.
             builder.Services.AddControllersWithViews();
+            builder.Services.AddAutoMapper(cfg => { }, typeof(Program));
 
             var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection.");
